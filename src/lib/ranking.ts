@@ -21,8 +21,8 @@ export function tokenMatchCount(product: Product, query: string | undefined): nu
   const tokens = tokenize(query);
   if (tokens.length === 0) return 0;
 
-  const title = new Set(tokenize(product.title));
-  const other = new Set(
+  const titleTokens = new Set(tokenize(product.title));
+  const secondaryTokens = new Set(
     [
       product.description,
       product.brand,
@@ -32,13 +32,13 @@ export function tokenMatchCount(product: Product, query: string | undefined): nu
   );
 
   return tokens.reduce((count, token) => {
-    const titleHit = title.has(token) ? 2 : 0;
-    const otherHit = other.has(token) ? 1 : 0;
-    return count + titleHit + otherHit;
+    const titleScore = titleTokens.has(token) ? 2 : 0;
+    const secondaryScore = secondaryTokens.has(token) ? 1 : 0;
+    return count + titleScore + secondaryScore;
   }, 0);
 }
 
-const inStockRank = (product: Product) => (isInStock(product) ? 0 : 1);
+const availabilitySortPriority = (product: Product) => (isInStock(product) ? 0 : 1);
 const rating = (product: Product) => product.rating ?? 0;
 
 export function compareProducts(
@@ -46,8 +46,9 @@ export function compareProducts(
   query: string | undefined,
 ): (a: Product, b: Product) => number {
   return (a, b) => {
-    const stock = inStockRank(a) - inStockRank(b);
-    if (stock !== 0) return stock;
+    const availabilityPriority =
+      availabilitySortPriority(a) - availabilitySortPriority(b);
+    if (availabilityPriority !== 0) return availabilityPriority;
 
     if (sort === SORT.PRICE_ASC) {
       return a.price - b.price || rating(b) - rating(a) || a.id - b.id;

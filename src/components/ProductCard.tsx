@@ -14,19 +14,21 @@ export function ProductCard({
   const [imageLoaded, setImageLoaded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
 
-  const discount =
+  const discountPercentage =
     product.discountPercentage && product.discountPercentage > 0
       ? product.discountPercentage
       : null;
-  const originalPrice = discount ? product.price / (1 - discount / 100) : null;
+  const estimatedOriginalPrice = discountPercentage
+    ? product.price / (1 - discountPercentage / 100)
+    : null;
 
-  const outOfStock = product.availabilityStatus === AVAILABILITY.OUT_OF_STOCK;
-  const lowStock =
+  const isOutOfStock = product.availabilityStatus === AVAILABILITY.OUT_OF_STOCK;
+  const lowStockStatus =
     product.availabilityStatus &&
     product.availabilityStatus !== AVAILABILITY.IN_STOCK &&
-    !outOfStock;
+    !isOutOfStock;
 
-  const showImage = product.thumbnail && !imageFailed;
+  const shouldShowProductImage = product.thumbnail && !imageFailed;
 
   return (
     <article
@@ -34,7 +36,7 @@ export function ProductCard({
       className="group flex min-h-full flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-md"
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-surface-muted">
-        {showImage ? (
+        {shouldShowProductImage ? (
           <>
             {!imageLoaded ? (
               <div className="absolute inset-0 animate-pulse bg-line/60" />
@@ -61,18 +63,18 @@ export function ProductCard({
           </div>
         )}
 
-        {discount ? (
+        {discountPercentage ? (
           <span className="absolute left-2 top-2 rounded-md bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-white shadow-sm">
-            -{Math.round(discount)}%
+            -{Math.round(discountPercentage)}%
           </span>
         ) : null}
-        {outOfStock ? (
+        {isOutOfStock ? (
           <span className="absolute right-2 top-2 rounded-md bg-zinc-900/80 px-1.5 py-0.5 text-[11px] font-medium text-white">
             Out of stock
           </span>
-        ) : lowStock ? (
+        ) : lowStockStatus ? (
           <span className="absolute right-2 top-2 rounded-md bg-amber-500/90 px-1.5 py-0.5 text-[11px] font-medium text-white">
-            {product.availabilityStatus}
+            {lowStockStatus}
           </span>
         ) : null}
       </div>
@@ -108,9 +110,9 @@ export function ProductCard({
             >
               ${product.price.toFixed(2)}
             </span>
-            {originalPrice ? (
+            {estimatedOriginalPrice ? (
               <span className="text-xs text-subtle line-through">
-                ${originalPrice.toFixed(2)}
+                ${estimatedOriginalPrice.toFixed(2)}
               </span>
             ) : null}
           </div>

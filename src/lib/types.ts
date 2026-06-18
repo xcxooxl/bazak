@@ -9,6 +9,9 @@ export const SORT_VALUES = [
 ] as const;
 export type SearchSort = (typeof SORT_VALUES)[number];
 
+export const RESULT_INTENT_VALUES = ["single", "list"] as const;
+export type SearchResultIntent = (typeof RESULT_INTENT_VALUES)[number];
+
 /** Named accessors for sort values; `satisfies` keeps them valid SearchSorts. */
 export const SORT = {
   RELEVANCE: "relevance",
@@ -16,6 +19,11 @@ export const SORT = {
   PRICE_DESC: "price_desc",
   RATING_DESC: "rating_desc",
 } as const satisfies Record<string, SearchSort>;
+
+export const RESULT_INTENT = {
+  SINGLE: "single",
+  LIST: "list",
+} as const satisfies Record<string, SearchResultIntent>;
 
 export const searchCatalogInputSchema = z.object({
   searches: z
@@ -29,6 +37,7 @@ export const searchCatalogInputSchema = z.object({
         minRating: z.number().finite().optional(),
         brand: z.string().trim().min(1).optional(),
         sort: z.enum(SORT_VALUES).optional(),
+        resultIntent: z.enum(RESULT_INTENT_VALUES).optional(),
         limit: z.number().int().min(1).max(8).optional(),
       }),
     )

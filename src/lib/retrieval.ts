@@ -3,6 +3,7 @@ import { CatalogClient, CatalogUnavailableError } from "./catalog-client";
 import { rankProducts } from "./ranking";
 import {
   CATALOG_UNAVAILABLE,
+  RESULT_INTENT,
   RETRIEVAL_MODE,
   SORT,
   type EndpointCall,
@@ -15,7 +16,19 @@ import {
   type SearchSort,
 } from "./types";
 
-const FALLBACK_THRESHOLD = 3;
+const MIN_CANDIDATES_BEFORE_FALLBACK = 3;
+const DEFAULT_RESULT_LIMIT = 6;
+const SINGLE_RESULT_LIMIT = 1;
+
+type PriceBounds = {
+  minPrice?: number;
+  maxPrice?: number;
+};
+
+type CandidateSearch = {
+  category?: string;
+  query?: string;
+};
 
 export class RetrievalExecutor {
   constructor(private readonly client = new CatalogClient()) {}
@@ -38,67 +51,23 @@ export class RetrievalExecutor {
     const endpoints: EndpointCall[] = [];
     const corrections: string[] = [];
     const sort: SearchSort = search.sort ?? SORT.RELEVANCE;
-    const limit = search.limit ?? 6;
+    const limit = resultLimit(search);
     const query = search.query?.trim();
+    const { minPrice, maxPrice } = normalizePriceBounds(search, corrections);
+    const category = await this.resolveCategory(search.category, endpoints, corrections);
 
-    let minPrice = search.minPrice;
-    let maxPrice = search.maxPrice;
-    if (
-      typeof minPrice === "number" &&
-      typeof maxPrice === "number" &&
-      minPrice > maxPrice
-    ) {
-      [minPrice, maxPrice] = [maxPrice, minPrice];
-      corrections.push("minPrice and maxPrice swapped");
-    }
-
-    let category: string | undefined;
-    if (search.category) {
-      const categoryList = await this.client.getCategoryList();
-      endpoints.push(categoryList.endpoint);
-      const repaired = repairCategorySlug(search.category, categoryList.categories);
-      corrections.push(...repaired.corrections);
-      category = repaired.category;
-    }
-
-    let mode: RetrievalMode =
-      category && query
-        ? RETRIEVAL_MODE.HYBRID
-        : category
-          ? RETRIEVAL_MODE.CATEGORY
-          : query
-            ? RETRIEVAL_MODE.SEARCH
-            : RETRIEVAL_MODE.FALLBACK;
-    let candidates: Product[] = [];
-
-    if (mode === RETRIEVAL_MODE.CATEGORY) {
-      const result = await this.client.getByCategory(category!);
-      endpoints.push(result.endpoint);
-      candidates = result.products;
-    } else if (mode === RETRIEVAL_MODE.SEARCH) {
-      const result = await this.client.search(query!);
-      endpoints.push(result.endpoint);
-      candidates = result.products;
-    } else if (mode === RETRIEVAL_MODE.HYBRID) {
-      const [categoryResult, searchResult] = await Promise.all([
-        this.client.getByCategory(category!),
-        this.client.search(query!),
-      ]);
-      endpoints.push(categoryResult.endpoint, searchResult.endpoint);
-      candidates = dedupeProducts([...categoryResult.products, ...searchResult.products]);
-    }
-
-    if (mode === RETRIEVAL_MODE.FALLBACK || candidates.length < FALLBACK_THRESHOLD) {
-      if (mode !== RETRIEVAL_MODE.FALLBACK) {
-        corrections.push(
-          `${mode} produced ${candidates.length} candidates; fallback full-catalog ranking used`,
-        );
-      }
-      mode = RETRIEVAL_MODE.FALLBACK;
-      const fallback = await this.client.getFullCatalog();
-      endpoints.push(fallback.endpoint);
-      candidates = fallback.products;
-    }
+    let mode = selectRetrievalMode({ category, query });
+    let candidates = await this.fetchCandidatesForMode(
+      mode,
+      { category, query },
+      endpoints,
+    );
+    ({ mode, candidates } = await this.useFallbackCatalogIfNeeded(
+      mode,
+      candidates,
+      endpoints,
+      corrections,
+    ));
 
     const filtered = applyFilters(candidates, {
       minPrice,
@@ -129,6 +98,101 @@ export class RetrievalExecutor {
       },
     };
   }
+
+  private async resolveCategory(
+    requestedCategory: string | undefined,
+    endpoints: EndpointCall[],
+    corrections: string[],
+  ): Promise<string | undefined> {
+    if (!requestedCategory) return undefined;
+
+    const categoryList = await this.client.getCategoryList();
+    endpoints.push(categoryList.endpoint);
+
+    const repaired = repairCategorySlug(requestedCategory, categoryList.categories);
+    corrections.push(...repaired.corrections);
+    return repaired.category;
+  }
+
+  private async fetchCandidatesForMode(
+    mode: RetrievalMode,
+    search: CandidateSearch,
+    endpoints: EndpointCall[],
+  ): Promise<Product[]> {
+    if (mode === RETRIEVAL_MODE.CATEGORY && search.category) {
+      const result = await this.client.getByCategory(search.category);
+      endpoints.push(result.endpoint);
+      return result.products;
+    }
+
+    if (mode === RETRIEVAL_MODE.SEARCH && search.query) {
+      const result = await this.client.search(search.query);
+      endpoints.push(result.endpoint);
+      return result.products;
+    }
+
+    if (mode === RETRIEVAL_MODE.HYBRID && search.category && search.query) {
+      const [categoryResult, searchResult] = await Promise.all([
+        this.client.getByCategory(search.category),
+        this.client.search(search.query),
+      ]);
+      endpoints.push(categoryResult.endpoint, searchResult.endpoint);
+      return dedupeProducts([...categoryResult.products, ...searchResult.products]);
+    }
+
+    return [];
+  }
+
+  private async useFallbackCatalogIfNeeded(
+    mode: RetrievalMode,
+    candidates: Product[],
+    endpoints: EndpointCall[],
+    corrections: string[],
+  ): Promise<{ mode: RetrievalMode; candidates: Product[] }> {
+    const shouldUseFallbackCatalog =
+      mode === RETRIEVAL_MODE.FALLBACK ||
+      candidates.length < MIN_CANDIDATES_BEFORE_FALLBACK;
+
+    if (!shouldUseFallbackCatalog) return { mode, candidates };
+
+    if (mode !== RETRIEVAL_MODE.FALLBACK) {
+      corrections.push(
+        `${mode} produced ${candidates.length} candidates; fallback full-catalog ranking used`,
+      );
+    }
+
+    const fallback = await this.client.getFullCatalog();
+    endpoints.push(fallback.endpoint);
+    return { mode: RETRIEVAL_MODE.FALLBACK, candidates: fallback.products };
+  }
+}
+
+function normalizePriceBounds(search: SearchSpec, corrections: string[]): PriceBounds {
+  let minPrice = search.minPrice;
+  let maxPrice = search.maxPrice;
+
+  if (
+    typeof minPrice === "number" &&
+    typeof maxPrice === "number" &&
+    minPrice > maxPrice
+  ) {
+    [minPrice, maxPrice] = [maxPrice, minPrice];
+    corrections.push("minPrice and maxPrice swapped");
+  }
+
+  return { minPrice, maxPrice };
+}
+
+function resultLimit(search: SearchSpec) {
+  if (search.resultIntent === RESULT_INTENT.SINGLE) return SINGLE_RESULT_LIMIT;
+  return search.limit ?? DEFAULT_RESULT_LIMIT;
+}
+
+function selectRetrievalMode(search: CandidateSearch): RetrievalMode {
+  if (search.category && search.query) return RETRIEVAL_MODE.HYBRID;
+  if (search.category) return RETRIEVAL_MODE.CATEGORY;
+  if (search.query) return RETRIEVAL_MODE.SEARCH;
+  return RETRIEVAL_MODE.FALLBACK;
 }
 
 function dedupeProducts(products: Product[]): Product[] {

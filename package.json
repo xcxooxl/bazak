@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "test:e2e:smoke": "playwright test tests/e2e/smoke.spec.ts",
+    "smoke:live": "RUN_LIVE_SMOKE=1 playwright test tests/e2e/live-smoke.spec.ts",
     "eval": "tsx scripts/eval.ts"
   },
   "dependencies": {

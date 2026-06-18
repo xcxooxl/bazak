@@ -16,13 +16,13 @@ export function ChatApp() {
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
-      const loaded = loadStoredState(window.localStorage);
-      if (loaded.conversations.length === 0) {
-        const seeded = withConversation(loaded);
-        setState(seeded);
-        persist(seeded, setStorageWarning);
+      const storedState = loadStoredState(window.localStorage);
+      if (storedState.conversations.length === 0) {
+        const stateWithFirstConversation = addNewConversation(storedState);
+        setState(stateWithFirstConversation);
+        persist(stateWithFirstConversation, setStorageWarning);
       } else {
-        setState(loaded);
+        setState(storedState);
       }
     });
     return () => {
@@ -38,7 +38,7 @@ export function ChatApp() {
     [state],
   );
 
-  const updateState = useCallback((updater: (state: StoredState) => StoredState) => {
+  const updateStoredState = useCallback((updater: (state: StoredState) => StoredState) => {
     setState((current) => {
       const next = updater(current);
       if (next === current) return current;
@@ -47,24 +47,24 @@ export function ChatApp() {
     });
   }, []);
 
-  const onNew = () => updateState((current) => withConversation(current));
+  const onNew = () => updateStoredState((current) => addNewConversation(current));
   const onSelect = (id: string) =>
-    updateState((current) => ({ ...current, activeConversationId: id }));
+    updateStoredState((current) => ({ ...current, activeConversationId: id }));
   const onDelete = (id: string) =>
-    updateState((current) => {
+    updateStoredState((current) => {
       const conversations = current.conversations.filter(
         (conversation) => conversation.id !== id,
       );
       if (conversations.length === 0) {
-        return withConversation({ ...current, conversations });
+        return addNewConversation({ ...current, conversations });
       }
-      const activeConversationId =
+      const nextActiveConversationId =
         current.activeConversationId === id
           ? [...conversations].sort(
               (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
             )[0].id
           : current.activeConversationId;
-      return { ...current, conversations, activeConversationId };
+      return { ...current, conversations, activeConversationId: nextActiveConversationId };
     });
 
   const activeConversationId = activeConversation?.id ?? null;
@@ -72,7 +72,7 @@ export function ChatApp() {
   const onMessagesChange = useCallback(
     (messages: UIMessage[]) => {
       if (!activeConversationId) return;
-      updateState((current) => {
+      updateStoredState((current) => {
         let changed = false;
         const conversations = current.conversations.map((conversation) => {
           if (conversation.id !== activeConversationId) return conversation;
@@ -88,7 +88,7 @@ export function ChatApp() {
         return changed ? { ...current, conversations } : current;
       });
     },
-    [activeConversationId, updateState],
+    [activeConversationId, updateStoredState],
   );
 
   if (!activeConversation) return null;
@@ -126,7 +126,7 @@ function initialState(): StoredState {
   };
 }
 
-function withConversation(state: StoredState): StoredState {
+function addNewConversation(state: StoredState): StoredState {
   const now = new Date().toISOString();
   const conversation: StoredConversation = {
     id: crypto.randomUUID(),
@@ -144,9 +144,11 @@ function withConversation(state: StoredState): StoredState {
 
 function titleForMessages(messages: UIMessage[], fallback: string) {
   if (fallback !== "New conversation") return fallback;
-  const firstUser = messages.find((message) => message.role === "user");
-  const text = firstUser?.parts.find((part) => part.type === "text")?.text.trim();
-  return text ? text.slice(0, 40) : fallback;
+  const firstUserMessage = messages.find((message) => message.role === "user");
+  const firstUserText = firstUserMessage?.parts
+    .find((part) => part.type === "text")
+    ?.text.trim();
+  return firstUserText ? firstUserText.slice(0, 40) : fallback;
 }
 
 function persist(

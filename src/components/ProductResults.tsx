@@ -16,8 +16,11 @@ export function ProductResults({
   return (
     <div className="space-y-5">
       {groups.map((group) => {
-        const hasMatches = group.products.length > 0;
-        const count = hasMatches ? group.products.length : group.nearMisses.length;
+        const hasExactMatches = group.products.length > 0;
+        const displayedProducts = hasExactMatches
+          ? group.products
+          : group.nearMisses;
+        const displayedCount = displayedProducts.length;
         return (
           <section
             key={group.id}
@@ -28,16 +31,16 @@ export function ProductResults({
               <h2 className="text-sm font-semibold tracking-tight text-foreground">
                 {group.label}
               </h2>
-              {count > 0 ? (
+              {displayedCount > 0 ? (
                 <span className="shrink-0 rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-muted">
-                  {count} {count === 1 ? "result" : "results"}
+                  {displayedCount} {displayedCount === 1 ? "result" : "results"}
                 </span>
               ) : null}
             </div>
 
-            {hasMatches ? (
+            {hasExactMatches ? (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {group.products.map((product) => (
+                {displayedProducts.map((product) => (
                   <ProductCard
                     key={product.id}
                     product={product}
@@ -52,7 +55,7 @@ export function ProductResults({
                   <span className="text-foreground/80">Closest catalog items:</span>
                 </p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {group.nearMisses.map((product) => (
+                  {displayedProducts.map((product) => (
                     <ProductCard
                       key={product.id}
                       product={product}

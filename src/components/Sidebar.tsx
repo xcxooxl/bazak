@@ -15,7 +15,7 @@ export function Sidebar({
   onDelete: (id: string) => void;
   activeId: string | null;
 }) {
-  const sorted = [...conversations].sort(
+  const conversationsByRecentActivity = [...conversations].sort(
     (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
   );
 
@@ -56,7 +56,7 @@ export function Sidebar({
       </div>
 
       <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
-        {sorted.map((conversation) => {
+        {conversationsByRecentActivity.map((conversation) => {
           const isActive = activeId === conversation.id;
           return (
             <div

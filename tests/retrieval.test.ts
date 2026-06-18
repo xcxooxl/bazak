@@ -89,6 +89,49 @@ describe("RetrievalExecutor", () => {
     );
   });
 
+  it("returns one locally ranked item for single-result intent", async () => {
+    const executor = new RetrievalExecutor(
+      new CatalogClient({ fetchImpl: makeFetch(), baseUrl: "https://dummyjson.com/products" }),
+    );
+
+    const output = await executor.searchCatalog({
+      searches: [
+        {
+          userNeed: "cheapest perfume",
+          category: "fragrances",
+          sort: "price_asc",
+          resultIntent: "single",
+          limit: 8,
+        },
+      ],
+    });
+
+    expect(output.groups[0].products).toHaveLength(1);
+    expect(output.groups[0].products[0].id).toBe(4);
+    expect(output.groups[0].retrievalMeta.renderedCount).toBe(1);
+  });
+
+  it("keeps list intent as a ranked result list", async () => {
+    const executor = new RetrievalExecutor(
+      new CatalogClient({ fetchImpl: makeFetch(), baseUrl: "https://dummyjson.com/products" }),
+    );
+
+    const output = await executor.searchCatalog({
+      searches: [
+        {
+          userNeed: "cheap perfumes",
+          category: "fragrances",
+          sort: "price_asc",
+          resultIntent: "list",
+          limit: 2,
+        },
+      ],
+    });
+
+    expect(output.groups[0].products.map((product) => product.id)).toEqual([4, 3]);
+    expect(output.groups[0].retrievalMeta.renderedCount).toBe(2);
+  });
+
   it("hybrid retrieval merges and dedupes endpoint candidates", async () => {
     const executor = new RetrievalExecutor(
       new CatalogClient({ fetchImpl: makeFetch(), baseUrl: "https://dummyjson.com/products" }),

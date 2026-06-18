@@ -9,6 +9,12 @@ import { emptyStoredState, type StoredState } from "./types";
 export const STORAGE_KEY = "bazak-copilot:v1";
 
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+type MessagePart = UIMessage["parts"][number];
+type SearchCatalogOutputPart = MessagePart & {
+  output: {
+    groups: Array<Record<string, unknown>>;
+  };
+};
 
 const storedStateSchema: z.ZodType<StoredState> = z.object({
   version: z.literal(1),
@@ -67,34 +73,36 @@ function trimMessage(message: UIMessage): UIMessage {
   return {
     ...message,
     parts: message.parts.map((part) => {
-      if (
-        part.type !== SEARCH_CATALOG_PART_TYPE ||
-        part.state !== TOOL_STATE_OUTPUT_AVAILABLE ||
-        typeof part.output !== "object" ||
-        part.output === null ||
-        !Array.isArray((part.output as { groups?: unknown }).groups)
-      ) {
-        return part;
-      }
+      if (!isCompletedSearchCatalogOutputPart(part)) return part;
 
       return {
         ...part,
         output: {
-          ...(part.output as Record<string, unknown>),
-          groups: (part.output as { groups: Array<Record<string, unknown>> }).groups.map(
-            (group) => ({
-              ...group,
-              products: trimProducts(group.products),
-              nearMisses: trimProducts(group.nearMisses),
-            }),
-          ),
+          ...part.output,
+          groups: part.output.groups.map((group) => ({
+            ...group,
+            products: trimProductsForPersistence(group.products),
+            nearMisses: trimProductsForPersistence(group.nearMisses),
+          })),
         },
       };
     }),
   };
 }
 
-function trimProducts(value: unknown) {
+function isCompletedSearchCatalogOutputPart(
+  part: MessagePart,
+): part is SearchCatalogOutputPart {
+  return (
+    part.type === SEARCH_CATALOG_PART_TYPE &&
+    part.state === TOOL_STATE_OUTPUT_AVAILABLE &&
+    typeof part.output === "object" &&
+    part.output !== null &&
+    Array.isArray((part.output as { groups?: unknown }).groups)
+  );
+}
+
+function trimProductsForPersistence(value: unknown) {
   if (!Array.isArray(value)) return [];
   return value.map((product) => {
     if (typeof product !== "object" || product === null) return product;

@@ -32,9 +32,13 @@ export function deriveShoppingContext(messages: UIMessage[]): ShoppingContext {
     }
 
     if (message.role === "user") {
-      const liked = likedPhrase(userText(message));
-      if (liked) {
-        selectedProduct = resolveSelectedProduct(liked, allProducts, selectedProduct);
+      const likedProductPhrase = extractLikedProductPhrase(userText(message));
+      if (likedProductPhrase) {
+        selectedProduct = resolveSelectedProduct(
+          likedProductPhrase,
+          allProducts,
+          selectedProduct,
+        );
       }
     }
   }
@@ -74,7 +78,7 @@ function userText(message: UIMessage): string {
 }
 
 /** The phrase after "i like ", or null when the message isn't a preference. */
-function likedPhrase(text: string): string | null {
+function extractLikedProductPhrase(text: string): string | null {
   return text.match(/\bi like (.+)$/)?.[1]?.trim() ?? null;
 }
 

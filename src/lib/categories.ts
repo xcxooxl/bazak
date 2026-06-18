@@ -52,7 +52,7 @@ export type CategoryRepair = {
   corrections: string[];
 };
 
-const normalize = (value: string) =>
+const normalizeCategoryKey = (value: string) =>
   value
     .trim()
     .toLowerCase()
@@ -61,7 +61,7 @@ const normalize = (value: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
-const words = (value: string) => normalize(value).replace(/-/g, " ");
+const categoryWords = (value: string) => normalizeCategoryKey(value).replace(/-/g, " ");
 
 export function repairCategorySlug(
   rawCategory: string | undefined,
@@ -70,7 +70,7 @@ export function repairCategorySlug(
   if (!rawCategory) return { corrections: [] };
 
   const valid = new Set(validSlugs);
-  const normalized = normalize(rawCategory);
+  const normalized = normalizeCategoryKey(rawCategory);
 
   if (valid.has(rawCategory)) return { category: rawCategory, corrections: [] };
   if (valid.has(normalized)) {
@@ -82,7 +82,7 @@ export function repairCategorySlug(
 
   const synonymCandidates =
     CATEGORY_SYNONYMS[rawCategory.trim().toLowerCase()] ??
-    CATEGORY_SYNONYMS[words(rawCategory)] ??
+    CATEGORY_SYNONYMS[categoryWords(rawCategory)] ??
     CATEGORY_SYNONYMS[normalized];
 
   const synonym = synonymCandidates?.find((slug) => valid.has(slug));

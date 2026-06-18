@@ -1,5 +1,6 @@
 node_modules/
 .next/
+next-env.d.ts
 .env
 .env.local
 coverage/
@@ -15,14 +16,5 @@ test-results/
 .npm-cache/
 .playwright-browsers/
 
-# --- AI build/prompt artifacts & private prep (do NOT submit) ---
-AGENTS.md
-raw-assignment.txt
-initial-spec.txt
-spec.md
-diagrams.md
-STUDY-GUIDE.md
-IMPROVEMENTS.md
-CHALLENGES.md
-prep/
-docs/
+# --- Private prep / notes (not part of the assignment delivery) ---
+_private/

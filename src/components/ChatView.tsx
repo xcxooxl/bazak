@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, type UIMessage } from "ai";
+import { DefaultChatTransport, type ChatStatus, type UIMessage } from "ai";
 import {
   SEARCH_CATALOG_PART_TYPE,
   TOOL_STATE_OUTPUT_AVAILABLE,
@@ -47,8 +47,8 @@ export function ChatView({
   });
 
   useEffect(() => {
-    onMessagesChange(chat.messages);
-  }, [chat.messages, onMessagesChange]);
+    onMessagesChange(durableMessages(chat.messages, chat.status));
+  }, [chat.messages, chat.status, onMessagesChange]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -57,34 +57,35 @@ export function ChatView({
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [chat.messages, chat.status]);
 
-  const busy = chat.status === "submitted" || chat.status === "streaming";
+  const isChatBusy = chat.status === "submitted" || chat.status === "streaming";
 
-  const submit = async (event: React.FormEvent) => {
+  const submitMessage = async (event: React.FormEvent) => {
     event.preventDefault();
     const text = input.trim();
-    if (!text || busy) return;
+    if (!text || isChatBusy) return;
     setInput("");
     await chat.sendMessage({ text });
   };
 
-  const sendPrompt = async (text: string) => {
-    if (busy) return;
+  const sendExamplePrompt = async (text: string) => {
+    if (isChatBusy) return;
     setInput("");
     await chat.sendMessage({ text });
   };
 
-  const selectProduct = async (product: ProductCardViewModel) => {
-    if (busy) return;
+  const selectProductForFollowUp = async (product: ProductCardViewModel) => {
+    if (isChatBusy) return;
     await chat.sendMessage({ text: `I like ${product.title}` });
   };
 
-  const retry = async () => {
+  const retryLastMessage = async () => {
     chat.clearError();
     await chat.regenerate();
   };
 
-  const isEmpty = chat.messages.length === 0;
-  const showSearching = busy && !lastMessageHasToolOutput(chat.messages);
+  const hasNoMessages = chat.messages.length === 0;
+  const shouldShowAssistantLoadingIndicator =
+    isChatBusy && !lastMessageHasSearchCatalogPart(chat.messages);
 
   return (
     <main className="flex min-h-0 flex-1 flex-col bg-background">
@@ -97,18 +98,20 @@ export function ChatView({
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-4 py-6">
-          {isEmpty ? (
-            <WelcomeState onPick={sendPrompt} busy={busy} />
+          {hasNoMessages ? (
+            <WelcomeState onPick={sendExamplePrompt} isChatBusy={isChatBusy} />
           ) : (
             <div className="space-y-5">
               {chat.messages.map((message) => (
                 <MessageView
                   key={message.id}
                   message={message}
-                  onSelectProduct={selectProduct}
+                  onSelectProduct={selectProductForFollowUp}
                 />
               ))}
-              {showSearching ? <SearchingIndicator /> : null}
+              {shouldShowAssistantLoadingIndicator ? (
+                <AssistantLoadingIndicator />
+              ) : null}
             </div>
           )}
 
@@ -121,7 +124,7 @@ export function ChatView({
               <p className="mt-1 text-red-800/90">{chat.error.message}</p>
               <button
                 type="button"
-                onClick={retry}
+                onClick={retryLastMessage}
                 className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 transition hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400"
               >
                 <svg
@@ -145,7 +148,7 @@ export function ChatView({
 
       <div className="border-t border-line bg-surface/80 px-4 py-3 backdrop-blur-sm">
         <form
-          onSubmit={submit}
+          onSubmit={submitMessage}
           className="mx-auto flex w-full max-w-3xl items-end gap-2"
         >
           <div className="flex min-w-0 flex-1 items-center rounded-xl border border-line-strong bg-surface px-3 py-1 shadow-sm transition focus-within:border-accent focus-within:ring-2 focus-within:ring-accent-ring">
@@ -160,7 +163,7 @@ export function ChatView({
           <button
             data-testid="send-button"
             type="submit"
-            disabled={!input.trim() || busy}
+            disabled={!input.trim() || isChatBusy}
             aria-label="Send message"
             className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl bg-accent text-white shadow-sm transition hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:bg-line-strong disabled:text-subtle disabled:shadow-none"
           >
@@ -192,10 +195,10 @@ const EXAMPLE_PROMPTS = [
 
 function WelcomeState({
   onPick,
-  busy,
+  isChatBusy,
 }: {
   onPick: (text: string) => void;
-  busy: boolean;
+  isChatBusy: boolean;
 }) {
   return (
     <div className="flex flex-col items-center pt-10 text-center sm:pt-16">
@@ -217,7 +220,7 @@ function WelcomeState({
           <button
             key={prompt}
             type="button"
-            disabled={busy}
+            disabled={isChatBusy}
             onClick={() => onPick(prompt)}
             className="group rounded-xl border border-line bg-surface px-4 py-3 text-left text-sm text-foreground/90 shadow-sm transition hover:border-accent-ring hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50"
           >
@@ -243,7 +246,15 @@ function WelcomeState({
   );
 }
 
+function AssistantLoadingIndicator() {
+  return <LoadingIndicator label="Thinking..." />;
+}
+
 function SearchingIndicator() {
+  return <LoadingIndicator label="Searching the catalog..." />;
+}
+
+function LoadingIndicator({ label }: { label: string }) {
   return (
     <div className="flex animate-fade-rise items-center gap-2.5 px-1 text-sm text-muted">
       <span className="flex gap-1" aria-hidden="true">
@@ -251,7 +262,7 @@ function SearchingIndicator() {
         <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-accent [animation-delay:-0.15s]" />
         <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-accent" />
       </span>
-      Searching the catalog...
+      {label}
     </div>
   );
 }
@@ -317,11 +328,15 @@ function MessageView({
   );
 }
 
-function lastMessageHasToolOutput(messages: UIMessage[]) {
+function lastMessageHasSearchCatalogPart(messages: UIMessage[]) {
   const last = messages.at(-1);
-  return last?.parts.some(
-    (part) =>
-      part.type === SEARCH_CATALOG_PART_TYPE &&
-      part.state === TOOL_STATE_OUTPUT_AVAILABLE,
-  );
+  return last?.parts.some((part) => part.type === SEARCH_CATALOG_PART_TYPE);
+}
+
+function durableMessages(messages: UIMessage[], status: ChatStatus) {
+  if (status === "ready") return messages;
+
+  const last = messages.at(-1);
+  if (last?.role !== "assistant") return messages;
+  return messages.slice(0, -1);
 }

@@ -21,6 +21,9 @@ const SELECT_FIELDS = [
 ].join(",");
 
 const productsResponseSchema = productSchema.array();
+const MAX_FETCH_ATTEMPTS = 2;
+const DEFAULT_TIMEOUT_MS = 5000;
+const DEFAULT_FULL_CATALOG_TTL_MS = 5 * 60 * 1000;
 
 type ProductsEnvelope = {
   products?: unknown;
@@ -71,7 +74,9 @@ export class CatalogClient {
   }
 
   async getByCategory(slug: string): Promise<{ products: Product[]; endpoint: EndpointCall }> {
-    const url = this.withSelect(`${this.baseUrl}/category/${encodeURIComponent(slug)}`);
+    const url = this.withSelectedFields(
+      `${this.baseUrl}/category/${encodeURIComponent(slug)}`,
+    );
     return {
       products: this.parseProducts(await this.fetchJson(url)),
       endpoint: { kind: ENDPOINT_KIND.CATEGORY, url },
@@ -79,7 +84,7 @@ export class CatalogClient {
   }
 
   async search(query: string): Promise<{ products: Product[]; endpoint: EndpointCall }> {
-    const url = this.withSelect(`${this.baseUrl}/search`, { q: query });
+    const url = this.withSelectedFields(`${this.baseUrl}/search`, { q: query });
     return {
       products: this.parseProducts(await this.fetchJson(url)),
       endpoint: { kind: ENDPOINT_KIND.SEARCH, url },
@@ -87,7 +92,7 @@ export class CatalogClient {
   }
 
   async getFullCatalog(): Promise<{ products: Product[]; endpoint: EndpointCall }> {
-    const url = this.withSelect(this.baseUrl, { limit: "0" });
+    const url = this.withSelectedFields(this.baseUrl, { limit: "0" });
     const now = this.options.now?.() ?? Date.now();
     if (this.fullCatalogCache && this.fullCatalogCache.expiresAt > now) {
       return {
@@ -99,12 +104,12 @@ export class CatalogClient {
     const products = this.parseProducts(await this.fetchJson(url));
     this.fullCatalogCache = {
       products,
-      expiresAt: now + (this.options.fullCatalogTtlMs ?? 5 * 60 * 1000),
+      expiresAt: now + (this.options.fullCatalogTtlMs ?? DEFAULT_FULL_CATALOG_TTL_MS),
     };
     return { products, endpoint: { kind: ENDPOINT_KIND.FULL_CATALOG, url } };
   }
 
-  private withSelect(base: string, params: Record<string, string> = {}) {
+  private withSelectedFields(base: string, params: Record<string, string> = {}) {
     const url = new URL(base);
     url.searchParams.set("select", SELECT_FIELDS);
     Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
@@ -120,11 +125,11 @@ export class CatalogClient {
 
   private async fetchJson(url: string): Promise<unknown> {
     let lastError: unknown;
-    for (let attempt = 0; attempt < 2; attempt += 1) {
+    for (let attempt = 0; attempt < MAX_FETCH_ATTEMPTS; attempt += 1) {
       const controller = new AbortController();
       const timeout = setTimeout(
         () => controller.abort(),
-        this.options.timeoutMs ?? 5000,
+        this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
       );
 
       try {

@@ -28,12 +28,12 @@ export function DebugPanel({ meta }: { meta: RetrievalMeta }) {
       </summary>
 
       <div className="space-y-3 border-t border-line px-3 py-3">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Stat label="Candidates" value={meta.totalCandidates} />
-          <Stat label="After filters" value={meta.totalAfterFilters} />
-          <Stat label="Rendered" value={meta.renderedCount} />
-          <Stat label="Sort" value={meta.sort} />
-        </div>
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <DebugStat label="Candidates" value={meta.totalCandidates} />
+          <DebugStat label="After filters" value={meta.totalAfterFilters} />
+          <DebugStat label="Rendered" value={meta.renderedCount} />
+          <DebugStat label="Sort" value={meta.sort} />
+        </dl>
 
         <div>
           <p className="mb-1 font-medium text-foreground/70">Endpoints</p>
@@ -74,7 +74,7 @@ export function DebugPanel({ meta }: { meta: RetrievalMeta }) {
   );
 }
 
-function Stat({ label, value }: { label: string; value: string | number }) {
+function DebugStat({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="rounded-md bg-surface px-2 py-1.5">
       <dt className="text-[10px] uppercase tracking-wide text-subtle">{label}</dt>
